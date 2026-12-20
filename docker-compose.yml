@@ -1,0 +1,59 @@
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${SA_PASSWORD}
+    volumes:
+      - sqldata:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+  api:
+    build: ./api
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Default: Server=db;Database=KovaipudurKonnect;User Id=sa;Password=${SA_PASSWORD};TrustServerCertificate=True
+      Database__MigrateOnStartup: "true"
+      Database__SeedSampleData: "false"
+      Admin__Emails__0: ${ADMIN_EMAIL}
+      Otp__HashKey: ${OTP_HASH_KEY}
+      Otp__DevelopmentLogDelivery: "true"
+      WebClient__Key: ${WEB_CLIENT_KEY}
+      Cors__Origins__0: ${PUBLIC_WEB_URL}
+      Captcha__SiteKey: ${CAPTCHA_SITE_KEY}
+      Captcha__SecretKey: ${CAPTCHA_SECRET_KEY}
+      Smtp__Host: ${SMTP_HOST}
+      Smtp__Port: ${SMTP_PORT}
+      Smtp__Username: ${SMTP_USERNAME}
+      Smtp__Password: ${SMTP_PASSWORD}
+      Smtp__FromAddress: ${SMTP_FROM}
+    volumes:
+      - photos:/app/App_Data/photos
+    ports:
+      - "5180:8080"
+    restart: unless-stopped
+
+  web:
+    build: ./web
+    depends_on:
+      - api
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Api__BaseUrl: http://api:8080/
+      Api__WebClientKey: ${WEB_CLIENT_KEY}
+    ports:
+      - "8081:8080"
+    restart: unless-stopped
+
+volumes:
+  sqldata:
+  photos:
